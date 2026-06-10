@@ -1,0 +1,210 @@
+"use client";
+
+import { Command } from "cmdk";
+import { useRouter } from "next/navigation";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import {
+  Rocket,
+  Briefcase,
+  GraduationCap,
+  HeartPulse,
+  EyeOff,
+  BarChart3,
+  CalendarCheck,
+  LayoutDashboard,
+  NotebookPen,
+  RefreshCw,
+  Plus,
+  Dumbbell,
+  Droplet,
+} from "lucide-react";
+import { useStore } from "@/lib/store";
+import { today } from "@/lib/date";
+import { reset } from "@/lib/storage";
+
+interface Ctx {
+  open: () => void;
+  close: () => void;
+  isOpen: boolean;
+}
+const CtxObj = createContext<Ctx | null>(null);
+
+export function CommandPaletteProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const [isOpen, setOpen] = useState(false);
+  const open = useCallback(() => setOpen(true), []);
+  const close = useCallback(() => setOpen(false), []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        setOpen((v) => !v);
+      }
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const value = useMemo(() => ({ open, close, isOpen }), [open, close, isOpen]);
+
+  return (
+    <CtxObj.Provider value={value}>
+      {children}
+      <PaletteUI isOpen={isOpen} onClose={close} />
+    </CtxObj.Provider>
+  );
+}
+
+export function useCommandPalette() {
+  const c = useContext(CtxObj);
+  if (!c) throw new Error("CommandPaletteProvider missing");
+  return c;
+}
+
+function PaletteUI({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  const router = useRouter();
+  const { updateDay, getDay } = useStore();
+
+  function go(path: string) {
+    router.push(path);
+    onClose();
+  }
+
+  function quickAction(fn: () => void) {
+    fn();
+    onClose();
+  }
+
+  if (!isOpen) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[12vh] backdrop-blur-sm animate-fade-in"
+      onClick={onClose}
+    >
+      <Command
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-xl overflow-hidden rounded-2xl border border-line bg-bg-surface shadow-2xl"
+        label="Command palette"
+      >
+        <div className="border-b border-line-subtle">
+          <Command.Input
+            placeholder="Type a command or search..."
+            className="w-full bg-transparent px-4 py-4 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none"
+          />
+        </div>
+        <Command.List className="max-h-[420px] overflow-y-auto p-2">
+          <Command.Empty className="px-3 py-8 text-center text-sm text-ink-tertiary">
+            No matching commands
+          </Command.Empty>
+
+          <Group heading="Navigate">
+            <Item icon={<LayoutDashboard className="h-3.5 w-3.5" />} onSelect={() => go("/")}>Dashboard</Item>
+            <Item icon={<Rocket className="h-3.5 w-3.5" />} onSelect={() => go("/startup")}>Startup</Item>
+            <Item icon={<Briefcase className="h-3.5 w-3.5" />} onSelect={() => go("/work")}>Work</Item>
+            <Item icon={<GraduationCap className="h-3.5 w-3.5" />} onSelect={() => go("/school")}>School</Item>
+            <Item icon={<HeartPulse className="h-3.5 w-3.5" />} onSelect={() => go("/health")}>Health</Item>
+            <Item icon={<EyeOff className="h-3.5 w-3.5" />} onSelect={() => go("/focus")}>Focus</Item>
+            <Item icon={<NotebookPen className="h-3.5 w-3.5" />} onSelect={() => go("/checkin")}>Daily check-in</Item>
+            <Item icon={<CalendarCheck className="h-3.5 w-3.5" />} onSelect={() => go("/review")}>Weekly review</Item>
+            <Item icon={<BarChart3 className="h-3.5 w-3.5" />} onSelect={() => go("/analytics")}>Analytics</Item>
+          </Group>
+
+          <Group heading="Quick actions">
+            <Item
+              icon={<Plus className="h-3.5 w-3.5" />}
+              onSelect={() =>
+                quickAction(() =>
+                  updateDay(today(), {
+                    startupActions: [
+                      ...getDay(today()).startupActions,
+                      "Feature shipped",
+                    ],
+                  })
+                )
+              }
+            >
+              Log startup action — Feature shipped
+            </Item>
+            <Item
+              icon={<Dumbbell className="h-3.5 w-3.5" />}
+              onSelect={() => quickAction(() => updateDay(today(), { workout: "Gym" }))}
+            >
+              Mark workout — Gym
+            </Item>
+            <Item
+              icon={<Droplet className="h-3.5 w-3.5" />}
+              onSelect={() => quickAction(() => updateDay(today(), { hydration: true }))}
+            >
+              Mark hydration complete
+            </Item>
+            <Item
+              icon={<RefreshCw className="h-3.5 w-3.5" />}
+              onSelect={() =>
+                quickAction(() => {
+                  reset();
+                  location.reload();
+                })
+              }
+            >
+              Reset all data
+            </Item>
+          </Group>
+        </Command.List>
+        <div className="flex items-center justify-between border-t border-line-subtle bg-bg-base/60 px-4 py-2 text-[10px] font-mono text-ink-muted">
+          <span>↑↓ navigate · ↵ select · esc close</span>
+          <span>⌘K toggle</span>
+        </div>
+      </Command>
+    </div>
+  );
+}
+
+function Group({
+  heading,
+  children,
+}: {
+  heading: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Command.Group
+      heading={heading}
+      className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-2 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-mono [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-[0.18em] [&_[cmdk-group-heading]]:text-ink-tertiary"
+    >
+      {children}
+    </Command.Group>
+  );
+}
+
+function Item({
+  icon,
+  children,
+  onSelect,
+}: {
+  icon: React.ReactNode;
+  children: React.ReactNode;
+  onSelect: () => void;
+}) {
+  return (
+    <Command.Item
+      onSelect={onSelect}
+      className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm text-ink-secondary aria-selected:bg-bg-elevated aria-selected:text-ink-primary"
+    >
+      <span className="text-ink-muted">{icon}</span>
+      {children}
+    </Command.Item>
+  );
+}
