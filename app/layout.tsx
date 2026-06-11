@@ -4,6 +4,7 @@ import { StoreProvider } from "@/lib/store";
 import { CommandPaletteProvider } from "@/components/command-palette";
 import { Sidebar, MobileNav } from "@/components/sidebar";
 import { TopBar } from "@/components/top-bar";
+import { Chatbot } from "@/components/chatbot";
 
 export const metadata: Metadata = {
   title: "FounderOS — Personal Operating System",
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </div>
             </div>
             <MobileNav />
+            <Chatbot />
           </CommandPaletteProvider>
         </StoreProvider>
       </body>

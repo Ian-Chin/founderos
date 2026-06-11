@@ -11,22 +11,16 @@ import {
   useState,
 } from "react";
 import {
-  Rocket,
-  Briefcase,
-  GraduationCap,
-  HeartPulse,
-  EyeOff,
-  BarChart3,
-  CalendarCheck,
   LayoutDashboard,
-  NotebookPen,
-  RefreshCw,
+  Calendar,
+  ListTodo,
+  GraduationCap,
+  Briefcase,
+  Settings as SettingsIcon,
   Plus,
-  Dumbbell,
-  Droplet,
+  RefreshCw,
 } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { today } from "@/lib/date";
 import { reset } from "@/lib/storage";
 
 interface Ctx {
@@ -75,7 +69,7 @@ export function useCommandPalette() {
 
 function PaletteUI({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const router = useRouter();
-  const { updateDay, getDay } = useStore();
+  const { addTask } = useStore();
 
   function go(path: string) {
     router.push(path);
@@ -88,6 +82,8 @@ function PaletteUI({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }
   }
 
   if (!isOpen) return null;
+
+  const today = new Date().toISOString().slice(0, 10);
 
   return (
     <div
@@ -112,14 +108,11 @@ function PaletteUI({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }
 
           <Group heading="Navigate">
             <Item icon={<LayoutDashboard className="h-3.5 w-3.5" />} onSelect={() => go("/")}>Dashboard</Item>
-            <Item icon={<Rocket className="h-3.5 w-3.5" />} onSelect={() => go("/startup")}>Startup</Item>
+            <Item icon={<Calendar className="h-3.5 w-3.5" />} onSelect={() => go("/calendar")}>Calendar</Item>
+            <Item icon={<ListTodo className="h-3.5 w-3.5" />} onSelect={() => go("/todoist")}>Todoist</Item>
+            <Item icon={<GraduationCap className="h-3.5 w-3.5" />} onSelect={() => go("/assignments")}>Assignments</Item>
             <Item icon={<Briefcase className="h-3.5 w-3.5" />} onSelect={() => go("/work")}>Work</Item>
-            <Item icon={<GraduationCap className="h-3.5 w-3.5" />} onSelect={() => go("/school")}>School</Item>
-            <Item icon={<HeartPulse className="h-3.5 w-3.5" />} onSelect={() => go("/health")}>Health</Item>
-            <Item icon={<EyeOff className="h-3.5 w-3.5" />} onSelect={() => go("/focus")}>Focus</Item>
-            <Item icon={<NotebookPen className="h-3.5 w-3.5" />} onSelect={() => go("/checkin")}>Daily check-in</Item>
-            <Item icon={<CalendarCheck className="h-3.5 w-3.5" />} onSelect={() => go("/review")}>Weekly review</Item>
-            <Item icon={<BarChart3 className="h-3.5 w-3.5" />} onSelect={() => go("/analytics")}>Analytics</Item>
+            <Item icon={<SettingsIcon className="h-3.5 w-3.5" />} onSelect={() => go("/settings")}>Settings</Item>
           </Group>
 
           <Group heading="Quick actions">
@@ -127,35 +120,58 @@ function PaletteUI({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }
               icon={<Plus className="h-3.5 w-3.5" />}
               onSelect={() =>
                 quickAction(() =>
-                  updateDay(today(), {
-                    startupActions: [
-                      ...getDay(today()).startupActions,
-                      "Feature shipped",
-                    ],
+                  addTask({
+                    kind: "todo",
+                    title: "New todo",
+                    dueDate: today,
+                    status: "Pending",
+                    priority: "Medium",
                   })
                 )
               }
             >
-              Log startup action — Feature shipped
+              New todo (today)
             </Item>
             <Item
-              icon={<Dumbbell className="h-3.5 w-3.5" />}
-              onSelect={() => quickAction(() => updateDay(today(), { workout: "Gym" }))}
+              icon={<Plus className="h-3.5 w-3.5" />}
+              onSelect={() =>
+                quickAction(() =>
+                  addTask({
+                    kind: "work",
+                    title: "New work task",
+                    dueDate: today,
+                    status: "Pending",
+                    priority: "Medium",
+                  })
+                )
+              }
             >
-              Mark workout — Gym
+              New work task (today)
             </Item>
             <Item
-              icon={<Droplet className="h-3.5 w-3.5" />}
-              onSelect={() => quickAction(() => updateDay(today(), { hydration: true }))}
+              icon={<Plus className="h-3.5 w-3.5" />}
+              onSelect={() =>
+                quickAction(() =>
+                  addTask({
+                    kind: "assignment",
+                    title: "New assignment",
+                    dueDate: today,
+                    status: "Pending",
+                    priority: "High",
+                  })
+                )
+              }
             >
-              Mark hydration complete
+              New assignment (today)
             </Item>
             <Item
               icon={<RefreshCw className="h-3.5 w-3.5" />}
               onSelect={() =>
                 quickAction(() => {
-                  reset();
-                  location.reload();
+                  if (confirm("Wipe all data?")) {
+                    reset();
+                    location.reload();
+                  }
                 })
               }
             >

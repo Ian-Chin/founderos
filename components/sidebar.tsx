@@ -4,30 +4,23 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
-  Rocket,
-  Briefcase,
+  Calendar,
+  ListTodo,
   GraduationCap,
-  HeartPulse,
-  EyeOff,
-  CalendarCheck,
-  BarChart3,
-  NotebookPen,
+  Briefcase,
+  Settings as SettingsIcon,
   Command as CmdIcon,
-  Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCommandPalette } from "./command-palette";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, hint: "G D" },
-  { href: "/startup", label: "Startup", icon: Rocket, hint: "G S" },
+  { href: "/calendar", label: "Calendar", icon: Calendar, hint: "G C" },
+  { href: "/todoist", label: "Todoist", icon: ListTodo, hint: "G T" },
+  { href: "/assignments", label: "Assignments", icon: GraduationCap, hint: "G A" },
   { href: "/work", label: "Work", icon: Briefcase, hint: "G W" },
-  { href: "/school", label: "School", icon: GraduationCap, hint: "G C" },
-  { href: "/health", label: "Health", icon: HeartPulse, hint: "G H" },
-  { href: "/focus", label: "Focus", icon: EyeOff, hint: "G F" },
-  { href: "/checkin", label: "Check-in", icon: NotebookPen, hint: "G I" },
-  { href: "/review", label: "Weekly Review", icon: CalendarCheck, hint: "G R" },
-  { href: "/analytics", label: "Analytics", icon: BarChart3, hint: "G A" },
+  { href: "/settings", label: "Settings", icon: SettingsIcon, hint: "G S" },
 ];
 
 export function Sidebar() {
@@ -45,7 +38,7 @@ export function Sidebar() {
             FounderOS
           </div>
           <div className="font-mono text-[9px] uppercase tracking-[0.18em] text-ink-tertiary">
-            v0.1 · personal
+            v0.2 · personal
           </div>
         </div>
       </div>
@@ -97,16 +90,6 @@ export function Sidebar() {
           );
         })}
       </nav>
-
-      <div className="mt-auto pt-4">
-        <Link
-          href="/checkin"
-          className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-ink-tertiary hover:text-ink-primary"
-        >
-          <Settings className="h-3.5 w-3.5" />
-          Daily check-in
-        </Link>
-      </div>
     </aside>
   );
 }
@@ -115,8 +98,8 @@ export function MobileNav() {
   const pathname = usePathname();
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-30 lg:hidden border-t border-line-subtle bg-bg-surface/90 backdrop-blur-xl">
-      <div className="grid grid-cols-5">
-        {[NAV[0], NAV[1], NAV[3], NAV[4], NAV[8]].map((item) => {
+      <div className="grid grid-cols-6">
+        {NAV.map((item) => {
           const Icon = item.icon;
           const active =
             item.href === "/"
@@ -127,7 +110,7 @@ export function MobileNav() {
               key={item.href}
               href={item.href}
               className={cn(
-                "flex flex-col items-center gap-1 py-3 text-[10px]",
+                "flex flex-col items-center gap-1 py-3 text-[9px]",
                 active ? "text-accent" : "text-ink-tertiary"
               )}
             >

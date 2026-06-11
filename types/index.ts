@@ -1,88 +1,87 @@
 export type ISODate = string; // YYYY-MM-DD
 
-export type StartupAction =
-  | "Feature shipped"
-  | "Client contacted"
-  | "Proposal sent"
-  | "Contributor managed"
-  | "Research completed"
-  | "Marketing completed"
-  | "Other";
-
-export type WorkoutType =
-  | "Gym"
-  | "Home Workout"
-  | "Badminton"
-  | "Walk"
-  | "Run"
-  | "Sports"
-  | "None";
-
-export type TaskStatus = "Completed" | "Pending" | "Blocked";
+export type TaskKind = "todo" | "work" | "assignment";
+export type TaskStatus = "Pending" | "Completed" | "Blocked";
 export type Priority = "Low" | "Medium" | "High" | "Critical";
-export type SchoolKind = "Assignment" | "Presentation" | "Project" | "Exam";
-export type ReelsBucket = "0-30" | "30-60" | "1-2" | "2+";
 
-export interface DailyEntry {
-  date: ISODate;
-  // Health
-  sleepTime?: string; // "23:30"
-  wakeTime?: string;  // "07:00"
-  hoursSlept?: number;
-  sleepBeforeTarget: boolean;
-  workout: WorkoutType;
-  hydration: boolean;
-  mood?: 1 | 2 | 3 | 4 | 5;
-  // School / Work / Startup
-  schoolTaskDone: boolean;
-  workTaskDone: boolean;
-  startupActions: StartupAction[];
-  // Discipline
-  noPhoneInBed: boolean;
-  // Anti-dopamine
-  phoneInBed: boolean;
-  reels: ReelsBucket | null;
-  gamingMinutes: number;
-  // Check-in
-  movedForward?: string;
-  learned?: string;
-  avoiding?: string;
-  tomorrowMIT?: string;
+export interface Task {
+  id: string;
+  kind: TaskKind;
+  title: string;
   notes?: string;
-}
-
-export interface WorkItem {
-  id: string;
-  title: string;
-  status: TaskStatus;
-  followUp?: string;
-  bossFollowUp?: boolean;
-  meetingNotes?: string;
-  createdAt: number;
-}
-
-export interface SchoolItem {
-  id: string;
-  title: string;
-  kind: SchoolKind;
-  priority: Priority;
   dueDate: ISODate;
+  /** Optional scheduled time, minutes from midnight. Unset = unscheduled (defaults to 9:00 on the calendar). */
+  start?: number;
+  end?: number;
   status: TaskStatus;
+  priority: Priority;
   createdAt: number;
+  completedAt?: number;
 }
 
 export interface Settings {
   name: string;
-  startupName: string;
-  sleepTargetTime: string; // "23:30"
-  hydrationTargetMl: number;
-  reducedMotion: boolean;
+  email?: string;
+  avatarUrl?: string;
+  /** Custom profile banner: a data URL, image URL, or `gradient:<css>` preset. */
+  bannerUrl?: string;
+  startOfWeek: 0 | 1;
+}
+
+export type FileNodeType = "folder" | "file";
+
+export interface FileNode {
+  id: string;
+  parentId: string | null; // null = root of Assignments drive
+  type: FileNodeType;
+  name: string;
+  /** Editable text content for files created in-app. */
+  content?: string;
+  /** Data URL for uploaded binary files. */
+  dataUrl?: string;
+  mimeType?: string;
+  size?: number; // bytes, for uploads
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type EventColor = "accent" | "success" | "warn" | "danger";
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  date: ISODate;
+  /** Minutes from midnight. */
+  start: number;
+  end: number;
+  color: EventColor;
+  notes?: string;
+  createdAt: number;
 }
 
 export interface AppState {
   settings: Settings;
-  daily: Record<ISODate, DailyEntry>;
-  work: WorkItem[];
-  school: SchoolItem[];
-  version: 1;
+  tasks: Task[];
+  files: FileNode[];
+  events: CalendarEvent[];
+  xp: number;
+  version: 3;
+}
+
+export const XP_PER_PRIORITY: Record<Priority, number> = {
+  Low: 5,
+  Medium: 10,
+  High: 20,
+  Critical: 40,
+};
+
+export function levelFromXP(xp: number): { level: number; current: number; needed: number } {
+  // Level n needs n*100 XP to reach. Cumulative.
+  let level = 1;
+  let remaining = xp;
+  while (remaining >= level * 100) {
+    remaining -= level * 100;
+    level++;
+  }
+  return { level, current: remaining, needed: level * 100 };
 }

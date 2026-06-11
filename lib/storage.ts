@@ -1,69 +1,62 @@
-import type { AppState, DailyEntry, ISODate, Settings } from "@/types";
-import { today, lastNDays } from "./date";
+import type { AppState, Settings, Task } from "@/types";
+import { today } from "./date";
 
-const KEY = "founderos:v1";
+const KEY = "founderos:v2";
 
 const defaultSettings: Settings = {
   name: "Ian",
-  startupName: "iunami",
-  sleepTargetTime: "23:30",
-  hydrationTargetMl: 2500,
-  reducedMotion: false,
+  email: "iancjsheng@gmail.com",
+  startOfWeek: 1,
 };
 
-export function emptyDay(date: ISODate): DailyEntry {
+function seed(): AppState {
+  const td = today();
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tISO = tomorrow.toISOString().slice(0, 10);
+  const now = Date.now();
+
   return {
-    date,
-    sleepBeforeTarget: false,
-    workout: "None",
-    hydration: false,
-    schoolTaskDone: false,
-    workTaskDone: false,
-    startupActions: [],
-    noPhoneInBed: false,
-    phoneInBed: false,
-    reels: null,
-    gamingMinutes: 0,
+    settings: defaultSettings,
+    xp: 120,
+    tasks: [
+      { id: "t1", kind: "todo", title: "Buy groceries", dueDate: td, status: "Pending", priority: "Low", createdAt: now },
+      { id: "t2", kind: "todo", title: "Reply to landlord", dueDate: tISO, status: "Pending", priority: "Medium", createdAt: now },
+      { id: "t3", kind: "work", title: "Reconcile invoices Q2", dueDate: td, status: "Pending", priority: "High", createdAt: now },
+      { id: "t4", kind: "work", title: "Reply to manager email", dueDate: td, status: "Completed", priority: "Medium", createdAt: now - 86_400_000, completedAt: now },
+      { id: "t5", kind: "assignment", title: "Calculus Problem Set 7", dueDate: td, status: "Pending", priority: "High", createdAt: now },
+      { id: "t6", kind: "assignment", title: "Marketing Presentation", dueDate: tISO, status: "Pending", priority: "Critical", createdAt: now },
+    ],
+    files: [
+      { id: "f1", parentId: null, type: "folder", name: "Calculus II", createdAt: now, updatedAt: now },
+      { id: "f2", parentId: null, type: "folder", name: "Marketing 301", createdAt: now, updatedAt: now },
+      { id: "f3", parentId: "f1", type: "file", name: "Problem Set 7 notes.md", content: "# PS7\n\n- Integrate by parts on Q3\n- Check convergence on Q5", createdAt: now, updatedAt: now },
+    ],
+    events: [
+      { id: "e1", title: "Deep work block", date: td, start: 9 * 60, end: 11 * 60, color: "accent", createdAt: now },
+      { id: "e2", title: "Standup", date: td, start: 13 * 60, end: 13 * 60 + 30, color: "warn", createdAt: now },
+      { id: "e3", title: "Gym", date: tISO, start: 18 * 60, end: 19 * 60, color: "success", createdAt: now },
+    ],
+    version: 3,
   };
 }
 
-function seed(): AppState {
-  const days = lastNDays(14);
-  const daily: Record<ISODate, DailyEntry> = {};
-  days.forEach((d, i) => {
-    const variance = (i * 37) % 8;
-    daily[d] = {
-      ...emptyDay(d),
-      sleepTime: `2${(2 + (i % 3))}:${i % 2 ? "00" : "30"}`,
-      wakeTime: `0${6 + (i % 2)}:${i % 2 ? "30" : "15"}`,
-      hoursSlept: 6 + (variance % 3),
-      sleepBeforeTarget: variance % 3 !== 0,
-      workout: (["Gym", "Run", "Badminton", "None", "Home Workout", "Walk"] as const)[
-        i % 6
-      ],
-      hydration: variance % 4 !== 0,
-      schoolTaskDone: variance % 2 === 0,
-      workTaskDone: variance % 3 !== 0,
-      startupActions: variance % 2 === 0 ? ["Feature shipped"] : [],
-      noPhoneInBed: variance % 5 !== 0,
-      phoneInBed: variance % 5 === 0,
-      reels: (["0-30", "30-60", "0-30", "1-2"] as const)[i % 4],
-      gamingMinutes: variance * 5,
+type AnyState = Partial<AppState> & { version?: number };
+
+function migrate(parsed: AnyState): AppState | null {
+  if (parsed.version === 3) return parsed as AppState;
+  if (parsed.version === 2) {
+    // v2 -> v3: add file system + timed events
+    return {
+      settings: { ...defaultSettings, ...parsed.settings },
+      tasks: parsed.tasks ?? [],
+      files: [],
+      events: [],
+      xp: parsed.xp ?? 0,
+      version: 3,
     };
-  });
-  return {
-    settings: defaultSettings,
-    daily,
-    work: [
-      { id: "w1", title: "Reconcile invoices Q2", status: "Pending", createdAt: Date.now() },
-      { id: "w2", title: "Reply to manager email", status: "Completed", bossFollowUp: true, createdAt: Date.now() },
-    ],
-    school: [
-      { id: "s1", title: "Calculus Problem Set 7", kind: "Assignment", priority: "High", dueDate: today(), status: "Pending", createdAt: Date.now() },
-      { id: "s2", title: "Marketing Presentation", kind: "Presentation", priority: "Critical", dueDate: lastNDays(1)[0], status: "Pending", createdAt: Date.now() },
-    ],
-    version: 1,
-  };
+  }
+  return null;
 }
 
 export function load(): AppState {
@@ -75,7 +68,13 @@ export function load(): AppState {
       localStorage.setItem(KEY, JSON.stringify(s));
       return s;
     }
-    return JSON.parse(raw) as AppState;
+    const migrated = migrate(JSON.parse(raw) as AnyState);
+    if (!migrated) {
+      const s = seed();
+      localStorage.setItem(KEY, JSON.stringify(s));
+      return s;
+    }
+    return migrated;
   } catch {
     return seed();
   }
@@ -83,10 +82,25 @@ export function load(): AppState {
 
 export function save(state: AppState) {
   if (typeof window === "undefined") return;
-  localStorage.setItem(KEY, JSON.stringify(state));
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    // Quota exceeded (usually a large uploaded file). Keep the app alive.
+    console.warn("FounderOS: failed to persist state (storage quota?)");
+  }
 }
 
 export function reset() {
   if (typeof window === "undefined") return;
   localStorage.removeItem(KEY);
+}
+
+export function emptyTask(kind: Task["kind"], dueDate: string): Omit<Task, "id" | "createdAt"> {
+  return {
+    kind,
+    title: "",
+    dueDate,
+    status: "Pending",
+    priority: "Medium",
+  };
 }

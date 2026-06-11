@@ -1,16 +1,19 @@
 "use client";
 
-import { Command, Flame } from "lucide-react";
+import { Command, Flame, Zap } from "lucide-react";
 import { useCommandPalette } from "./command-palette";
-import { useStore } from "@/lib/store";
-import { today, lastNDays } from "@/lib/date";
-import { scoreDay } from "@/lib/scoring";
+import { useStore, useStreak } from "@/lib/store";
+import { levelFromXP } from "@/types";
 import { format } from "date-fns";
+import { NotificationBell } from "./notification-bell";
+import { ProfileMenu } from "./profile-menu";
 
 export function TopBar() {
   const { open } = useCommandPalette();
-  const { getDay, state } = useStore();
-  const streak = computeStreak(state.daily, getDay);
+  const { state } = useStore();
+  const streak = useStreak();
+  const lvl = levelFromXP(state.xp);
+  const pct = Math.round((lvl.current / lvl.needed) * 100);
 
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line-subtle bg-bg-base/80 px-4 backdrop-blur-xl sm:px-8 lg:px-12">
@@ -19,17 +22,37 @@ export function TopBar() {
           F
         </span>
         <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-tertiary">
-          {format(new Date(), "EEEE · MMM d, yyyy")}
+          {format(new Date(), "EEE · MMM d")}
         </div>
       </div>
+
       <div className="flex items-center gap-2">
+        {/* XP + level */}
+        <div className="hidden items-center gap-2 rounded-md border border-line-subtle bg-bg-elevated/50 px-2.5 py-1 sm:flex">
+          <Zap className="h-3 w-3 text-accent" />
+          <span className="font-mono text-[11px] text-ink-secondary">
+            Lv {lvl.level}
+          </span>
+          <div className="relative h-1.5 w-16 overflow-hidden rounded-full bg-bg-base">
+            <div
+              className="h-full bg-gradient-to-r from-accent to-accent-glow"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          <span className="font-mono text-[10px] text-ink-muted">
+            {lvl.current}/{lvl.needed}
+          </span>
+        </div>
+
+        {/* Streak */}
         <div className="hidden items-center gap-1.5 rounded-md border border-line-subtle bg-bg-elevated/50 px-2.5 py-1 sm:flex">
           <Flame className="h-3 w-3 text-warn" />
           <span className="font-mono text-[11px] text-ink-secondary">
             {streak}
-            <span className="ml-1 text-ink-muted">day streak</span>
+            <span className="ml-1 text-ink-muted">day</span>
           </span>
         </div>
+
         <button
           onClick={open}
           className="flex items-center gap-1.5 rounded-md border border-line-subtle bg-bg-elevated/50 px-2.5 py-1 text-xs text-ink-secondary hover:border-ink-muted hover:text-ink-primary"
@@ -37,21 +60,10 @@ export function TopBar() {
           <Command className="h-3 w-3" />
           <kbd className="font-mono text-[10px] text-ink-muted">⌘K</kbd>
         </button>
+
+        <NotificationBell />
+        <ProfileMenu />
       </div>
     </header>
   );
-}
-
-function computeStreak(
-  daily: Record<string, any>,
-  getDay: (d: string) => any
-): number {
-  let streak = 0;
-  const days = lastNDays(60).reverse();
-  for (const d of days) {
-    const s = scoreDay(daily[d] ?? getDay(d));
-    if (s.total >= 4) streak++;
-    else break;
-  }
-  return streak;
 }
