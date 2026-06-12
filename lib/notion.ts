@@ -132,4 +132,5 @@ export const DB = {
   tasks: () => process.env.NOTION_TASKS_DB_ID!,
   events: () => process.env.NOTION_EVENTS_DB_ID!,
   files: () => process.env.NOTION_FILES_DB_ID!,
+  directory: () => process.env.NOTION_DIRECTORY_DB_ID!,
 };

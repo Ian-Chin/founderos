@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { DB, P, createPage, email, num, queryAll, title, updatePage, url } from "@/lib/notion";
+import { DB, P, createPage, dateOf, email, num, queryAll, text, title, updatePage, url } from "@/lib/notion";
 import type { Settings } from "@/types";
 
 export const runtime = "nodejs";
@@ -27,6 +27,9 @@ async function getOrCreate(): Promise<StoredUser> {
     startOfWeek: (num(r.properties.StartOfWeek) === 0 ? 0 : 1),
     avatarUrl: url(r.properties.AvatarUrl),
     bannerUrl: url(r.properties.BannerUrl),
+    birthday: dateOf(r.properties.Birthday),
+    school: text(r.properties.School) || undefined,
+    note: text(r.properties.Note) || undefined,
     xp: num(r.properties.XP) ?? 0,
   };
 }
@@ -48,6 +51,9 @@ export async function PATCH(req: Request) {
     if (patch.email !== undefined) props.Email = P.email(patch.email);
     if (patch.startOfWeek !== undefined) props.StartOfWeek = P.number(patch.startOfWeek);
     if (patch.xp !== undefined) props.XP = P.number(patch.xp);
+    if (patch.birthday !== undefined) props.Birthday = P.date(patch.birthday || null);
+    if (patch.school !== undefined) props.School = P.text(patch.school);
+    if (patch.note !== undefined) props.Note = P.text(patch.note);
     // Notion URL fields cap ~2000 chars — only accept proper URLs, not data: URLs.
     if (patch.avatarUrl !== undefined)
       props.AvatarUrl = P.url(isStorable(patch.avatarUrl) ? patch.avatarUrl : null);

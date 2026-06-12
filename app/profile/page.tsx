@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Camera, Image as ImageIcon } from "lucide-react";
+import { Camera, Image as ImageIcon, GraduationCap, Cake } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { GlassCard, Button } from "@/components/ui/primitives";
+import { GlassCard, Button, Textarea } from "@/components/ui/primitives";
+import { MALAYSIAN_SCHOOLS } from "@/lib/schools";
 import { levelFromXP } from "@/types";
 import { reset } from "@/lib/storage";
 import { bannerStyle } from "@/lib/banner";
@@ -74,6 +75,20 @@ export default function ProfilePage() {
                 <div className="text-sm text-ink-tertiary">
                   {state.settings.email || "Add an email"}
                 </div>
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-tertiary">
+                  {state.settings.school && (
+                    <span className="flex items-center gap-1">
+                      <GraduationCap className="h-3 w-3 text-ink-muted" />
+                      {state.settings.school}
+                    </span>
+                  )}
+                  {state.settings.birthday && (
+                    <span className="flex items-center gap-1">
+                      <Cake className="h-3 w-3 text-ink-muted" />
+                      {state.settings.birthday}
+                    </span>
+                  )}
+                </div>
                 <div className="mt-1 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-tertiary">
                   <RankBadge level={lvl.level} small />
                   <span>
@@ -93,6 +108,35 @@ export default function ProfilePage() {
                 label="Email"
                 value={state.settings.email ?? ""}
                 onChange={(v) => updateSettings({ email: v })}
+              />
+              <Field
+                label="Birthday"
+                type="date"
+                value={state.settings.birthday ?? ""}
+                onChange={(v) => updateSettings({ birthday: v })}
+              />
+              <Field
+                label="School / University"
+                value={state.settings.school ?? ""}
+                onChange={(v) => updateSettings({ school: v })}
+                list="malaysian-schools"
+              />
+              <datalist id="malaysian-schools">
+                {MALAYSIAN_SCHOOLS.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            </div>
+
+            <div className="mt-3">
+              <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-ink-tertiary">
+                Note / Bio
+              </label>
+              <Textarea
+                rows={3}
+                value={state.settings.note ?? ""}
+                onChange={(e) => updateSettings({ note: e.target.value })}
+                placeholder="A short bio — what you're building, studying, or into."
               />
             </div>
           </div>
@@ -168,10 +212,14 @@ function Field({
   label,
   value,
   onChange,
+  type = "text",
+  list,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
+  type?: string;
+  list?: string;
 }) {
   return (
     <div>
@@ -179,6 +227,8 @@ function Field({
         {label}
       </label>
       <input
+        type={type}
+        list={list}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="w-full rounded-lg border border-line bg-bg-base px-3 py-2 text-sm text-ink-primary focus:border-accent/60 focus:outline-none focus:ring-1 focus:ring-accent/30"

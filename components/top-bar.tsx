@@ -1,6 +1,7 @@
 "use client";
 
-import { Command } from "lucide-react";
+import { Command, Users } from "lucide-react";
+import Link from "next/link";
 import { useCommandPalette } from "./command-palette";
 import { format } from "date-fns";
 import { NotificationBell } from "./notification-bell";
@@ -28,6 +29,15 @@ export function TopBar() {
           <Command className="h-3 w-3" />
           <kbd className="font-mono text-[10px] text-ink-muted">⌘K</kbd>
         </button>
+
+        <Link
+          href="/friends"
+          aria-label="Friends"
+          title="Friends"
+          className="grid h-8 w-8 place-items-center rounded-md border border-line-subtle bg-bg-elevated/50 text-ink-secondary hover:border-ink-muted hover:text-ink-primary"
+        >
+          <Users className="h-4 w-4" />
+        </Link>
 
         <NotificationBell />
         <ProfileMenu />

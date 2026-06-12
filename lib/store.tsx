@@ -38,8 +38,36 @@ const EMPTY: AppState = {
   files: [],
   events: [],
   xp: 0,
+  activeDays: [],
   version: 3,
 };
+
+function todayISO(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+// Streak "active days" persist on-device, independent of the task list — so
+// completing a task earns the day permanently and deleting that task later
+// never erases the streak it gave.
+const ACTIVE_DAYS_KEY = "founderos:activedays";
+function loadActiveDays(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(ACTIVE_DAYS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? (parsed as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+function saveActiveDays(days: string[]) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(ACTIVE_DAYS_KEY, JSON.stringify(days));
+  } catch {
+    /* quota */
+  }
+}
 
 // Avatar/banner data URLs don't fit in Notion fields — keep them per-device.
 const LOCAL_MEDIA_KEY = "founderos:media";
@@ -128,12 +156,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const hydratedFiles = files.map((f) =>
         fileData[f.id] ? { ...f, dataUrl: fileData[f.id] } : f
       );
+      // Seed active days from any historical completed tasks the first time,
+      // then persist the merged set so it survives task deletions going forward.
+      const taskDays = tasks
+        .filter((t) => t.status === "Completed" && t.completedAt)
+        .map((t) => new Date(t.completedAt!).toISOString().slice(0, 10));
+      const activeDays = Array.from(new Set([...loadActiveDays(), ...taskDays]));
+      saveActiveDays(activeDays);
       const next: AppState = {
         settings,
         tasks,
         events,
         files: hydratedFiles,
         xp: user.xp ?? 0,
+        activeDays,
         version: 3,
       };
       // Skip the swap when the network result matches what we already showed.
@@ -159,6 +195,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           avatarUrl: media.avatarUrl ?? cached.settings.avatarUrl,
           bannerUrl: media.bannerUrl ?? cached.settings.bannerUrl,
         },
+        activeDays: cached.activeDays ?? loadActiveDays(),
         files: cached.files.map((f) =>
           fileData[f.id] ? { ...f, dataUrl: fileData[f.id] } : f
         ),
@@ -200,11 +237,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       : -XP_PER_PRIORITY[cur.priority];
     const completedAt = becomingComplete ? Date.now() : undefined;
 
+    // Record today as an active day. Days are only ever added, never removed,
+    // so the streak is immune to un-completing or deleting the task afterward.
+    let nextActiveDays: string[] | null = null;
+    if (becomingComplete) {
+      const today = todayISO();
+      const existing = loadActiveDays();
+      if (!existing.includes(today)) {
+        nextActiveDays = [...existing, today];
+        saveActiveDays(nextActiveDays);
+      }
+    }
+
     setState((s) =>
       s
         ? {
             ...s,
             xp: Math.max(0, s.xp + delta),
+            activeDays: nextActiveDays ?? s.activeDays,
             tasks: s.tasks.map((t) =>
               t.id === id
                 ? { ...t, status: becomingComplete ? "Completed" : "Pending", completedAt }
@@ -315,6 +365,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (patch.name !== undefined) remote.name = patch.name;
     if (patch.email !== undefined) remote.email = patch.email;
     if (patch.startOfWeek !== undefined) remote.startOfWeek = patch.startOfWeek;
+    if (patch.birthday !== undefined) remote.birthday = patch.birthday;
+    if (patch.school !== undefined) remote.school = patch.school;
+    if (patch.note !== undefined) remote.note = patch.note;
     if (patch.avatarUrl !== undefined && !patch.avatarUrl?.startsWith("data:"))
       remote.avatarUrl = patch.avatarUrl;
     if (patch.bannerUrl !== undefined && !patch.bannerUrl?.startsWith("data:"))
@@ -363,22 +416,18 @@ export function useStore() {
 export function useStreak(): number {
   const { state } = useStore();
   return useMemo(() => {
-    const days = new Set(
-      state.tasks
-        .filter((t) => t.status === "Completed" && t.completedAt)
-        .map((t) => new Date(t.completedAt!).toISOString().slice(0, 10))
-    );
-    let streak = 0;
+    const days = new Set(state.activeDays ?? []);
     const cursor = new Date();
-    while (true) {
-      const iso = cursor.toISOString().slice(0, 10);
-      if (days.has(iso)) {
-        streak++;
-        cursor.setDate(cursor.getDate() - 1);
-      } else {
-        break;
-      }
+    // Grace for today: an unfinished today doesn't break a run that's still
+    // alive from yesterday — the streak only resets after a full missed day.
+    if (!days.has(cursor.toISOString().slice(0, 10))) {
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    let streak = 0;
+    while (days.has(cursor.toISOString().slice(0, 10))) {
+      streak++;
+      cursor.setDate(cursor.getDate() - 1);
     }
     return streak;
-  }, [state.tasks]);
+  }, [state.activeDays]);
 }

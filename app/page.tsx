@@ -86,6 +86,14 @@ export default function DashboardPage() {
     assignment: state.tasks.filter((t) => t.kind === "assignment" && t.status !== "Completed").length,
   };
 
+  // Pick a fresh greeting after mount — avoids SSR/CSR hydration mismatch
+  // and gives a new one on every refresh.
+  const [greeting, setGreeting] = useState(GREETINGS[0]);
+  useEffect(() => {
+    const pick = GREETINGS[Math.floor(Math.random() * GREETINGS.length)];
+    setGreeting(pick);
+  }, []);
+
   if (!ready) {
     return (
       <div className="animate-pulse space-y-4">
@@ -96,14 +104,6 @@ export default function DashboardPage() {
   }
 
   const name = state.settings.name || "Ian";
-
-  // Pick a fresh greeting after mount — avoids SSR/CSR hydration mismatch
-  // and gives a new one on every refresh.
-  const [greeting, setGreeting] = useState(GREETINGS[0]);
-  useEffect(() => {
-    const pick = GREETINGS[Math.floor(Math.random() * GREETINGS.length)];
-    setGreeting(pick);
-  }, []);
 
   return (
     <div className="space-y-8">

@@ -26,6 +26,28 @@ export interface Settings {
   /** Custom profile banner: a data URL, image URL, or `gradient:<css>` preset. */
   bannerUrl?: string;
   startOfWeek: 0 | 1;
+  /** Date of birth (YYYY-MM-DD). */
+  birthday?: ISODate;
+  /** College / university the user attends. */
+  school?: string;
+  /** Short bio / note shown on the profile. */
+  note?: string;
+}
+
+export type FriendStatus = "suggested" | "incoming" | "friend";
+
+/** A person in the directory you can connect with. Sourced from the Notion Directory DB. */
+export interface Person {
+  id: string;
+  name: string;
+  school?: string;
+  birthday?: ISODate;
+  /** Short bio / note. */
+  note?: string;
+  avatarUrl?: string;
+  /** Profile banner: an image URL or `gradient:<preset>`. Shown behind the row. */
+  bannerUrl?: string;
+  status: FriendStatus;
 }
 
 export type FileNodeType = "folder" | "file";
@@ -65,6 +87,12 @@ export interface AppState {
   files: FileNode[];
   events: CalendarEvent[];
   xp: number;
+  /**
+   * Days (YYYY-MM-DD) on which at least one task was completed. Persisted
+   * independently of the task list so deleting a completed task never erases
+   * the streak it earned.
+   */
+  activeDays: string[];
   version: 3;
 }
 

@@ -16,6 +16,7 @@ import {
   ListTodo,
   GraduationCap,
   Briefcase,
+  Users,
   Settings as SettingsIcon,
   User,
   Plus,
@@ -113,6 +114,7 @@ function PaletteUI({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }
             <Item icon={<ListTodo className="h-3.5 w-3.5" />} onSelect={() => go("/todoist")}>Todoist</Item>
             <Item icon={<GraduationCap className="h-3.5 w-3.5" />} onSelect={() => go("/assignments")}>Assignments</Item>
             <Item icon={<Briefcase className="h-3.5 w-3.5" />} onSelect={() => go("/work")}>Work</Item>
+            <Item icon={<Users className="h-3.5 w-3.5" />} onSelect={() => go("/friends")}>Friends</Item>
             <Item icon={<User className="h-3.5 w-3.5" />} onSelect={() => go("/profile")}>Profile</Item>
             <Item icon={<SettingsIcon className="h-3.5 w-3.5" />} onSelect={() => go("/settings")}>Settings</Item>
           </Group>

@@ -8,6 +8,7 @@ import {
   ListTodo,
   GraduationCap,
   Briefcase,
+  Users,
   Settings as SettingsIcon,
   Command as CmdIcon,
 } from "lucide-react";
@@ -20,6 +21,7 @@ const NAV = [
   { href: "/todoist", label: "Todoist", icon: ListTodo, hint: "G T" },
   { href: "/assignments", label: "Assignments", icon: GraduationCap, hint: "G A" },
   { href: "/work", label: "Work", icon: Briefcase, hint: "G W" },
+  { href: "/friends", label: "Friends", icon: Users, hint: "G F" },
   { href: "/settings", label: "Settings", icon: SettingsIcon, hint: "G S" },
 ];
 
@@ -98,7 +100,7 @@ export function MobileNav() {
   const pathname = usePathname();
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-30 lg:hidden border-t border-line-subtle bg-bg-surface/90 backdrop-blur-xl">
-      <div className="grid grid-cols-6">
+      <div className="grid grid-cols-7">
         {NAV.map((item) => {
           const Icon = item.icon;
           const active =
