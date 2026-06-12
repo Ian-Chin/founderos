@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import {
@@ -13,12 +13,37 @@ import {
   CheckCircle2,
   Circle,
   CalendarDays,
+  Flame,
 } from "lucide-react";
 import { useStore, useStreak } from "@/lib/store";
 import { levelFromXP, type Task, type TaskKind } from "@/types";
 import { GlassCard, Button, Badge } from "@/components/ui/primitives";
-import { StatCard } from "@/components/stat-card";
 import { quoteOfTheDay } from "@/lib/quotes";
+import { bannerStyle } from "@/lib/banner";
+import { RankBadge, rankFromLevel, RANK_TIERS } from "@/components/rank-badge";
+
+const GREETINGS = [
+  "Good to see you, {name}.",
+  "Welcome back, {name}.",
+  "There you are, {name}.",
+  "Ready when you are, {name}.",
+  "Let's make it count, {name}.",
+  "Back in the saddle, {name}.",
+  "What's the move, {name}?",
+  "Let's ship something, {name}.",
+  "One day closer, {name}.",
+  "Heads down, {name}.",
+  "Showtime, {name}.",
+  "First things first, {name}.",
+  "Eyes on the prize, {name}.",
+  "Steady wins, {name}.",
+  "Hey {name} — let's go.",
+  "Game on, {name}.",
+  "Sharp focus, {name}.",
+  "Pick the right battle, {name}.",
+  "Another day, another build, {name}.",
+  "Make today count, {name}.",
+];
 
 const KIND_META: Record<
   TaskKind,
@@ -72,35 +97,48 @@ export default function DashboardPage() {
 
   const name = state.settings.name || "Ian";
 
+  // Pick a fresh greeting after mount — avoids SSR/CSR hydration mismatch
+  // and gives a new one on every refresh.
+  const [greeting, setGreeting] = useState(GREETINGS[0]);
+  useEffect(() => {
+    const pick = GREETINGS[Math.floor(Math.random() * GREETINGS.length)];
+    setGreeting(pick);
+  }, []);
+
   return (
     <div className="space-y-8">
       <motion.section
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        className="flex flex-col gap-1"
+        className="relative -mx-4 -mt-6 overflow-hidden sm:-mx-6 lg:-mx-8"
       >
-        <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-tertiary">
-          {format(new Date(), "EEEE · MMM d, yyyy")}
-        </div>
-        <h1 className="text-3xl font-medium tracking-tight text-ink-primary sm:text-4xl">
-          Good to see you, {name}.
-        </h1>
-        <p className="mt-1 flex items-center gap-2 text-sm text-ink-tertiary">
-          <Sparkles className="h-3.5 w-3.5 text-accent" />
-          "{quoteOfTheDay()}"
-        </p>
-      </motion.section>
-
-      <section className="grid gap-3 sm:grid-cols-4">
-        <StatCard label="Level" value={lvl.level} hint={`${lvl.current}/${lvl.needed} XP`} accent />
-        <StatCard label="XP total" value={state.xp} hint="lifetime" />
-        <StatCard label="Streak" value={`${streak}d`} hint="≥1 done/day" />
-        <StatCard
-          label="Open tasks"
-          value={counts.todo + counts.work + counts.assignment}
-          hint={`${overdue.length} overdue`}
+        <div
+          className="absolute inset-0"
+          style={bannerStyle(state.settings.bannerUrl)}
+          aria-hidden
         />
-      </section>
+        <div
+          className="absolute inset-0 bg-gradient-to-b from-transparent from-0% via-bg-base/70 via-55% to-bg-base to-95%"
+          aria-hidden
+        />
+        <div className="relative flex flex-col items-start gap-6 px-4 pb-10 pt-16 sm:px-6 sm:pb-14 sm:pt-20 lg:flex-row lg:items-end lg:justify-between lg:gap-8 lg:px-8">
+          <div className="flex min-w-0 flex-col gap-1">
+            <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-tertiary">
+              {format(new Date(), "EEEE · MMM d, yyyy")}
+            </div>
+            <h1 className="text-3xl font-medium tracking-tight text-ink-primary drop-shadow-sm sm:text-4xl">
+              {greeting.replace("{name}", name)}
+            </h1>
+            <p className="mt-1 flex items-center gap-2 text-sm text-ink-secondary">
+              <Sparkles className="h-3.5 w-3.5 text-accent" />
+              "{quoteOfTheDay()}"
+            </p>
+          </div>
+          <div className="w-full lg:w-[340px] lg:shrink-0">
+            <ProgressBar level={lvl.level} current={lvl.current} needed={lvl.needed} streak={streak} />
+          </div>
+        </div>
+      </motion.section>
 
       <section className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <GlassCard className="p-6">
@@ -240,5 +278,90 @@ function TaskRow({
         {task.priority}
       </span>
     </div>
+  );
+}
+
+function ProgressBar({
+  level,
+  current,
+  needed,
+  streak,
+}: {
+  level: number;
+  current: number;
+  needed: number;
+  streak: number;
+}) {
+  const pct = Math.min(100, Math.round((current / needed) * 100));
+  const rank = rankFromLevel(level);
+  const [hover, setHover] = useState(false);
+  return (
+    <section className="flex items-center gap-3 rounded-xl border border-line/70 bg-bg-elevated/70 px-3 py-2.5 backdrop-blur-md">
+      {/* Streak — left */}
+      <div className="flex shrink-0 items-center gap-1.5">
+        <span className="grid h-7 w-7 place-items-center rounded-md bg-gradient-to-br from-warn/30 to-danger/30 text-warn shadow-inner">
+          <Flame className="h-3.5 w-3.5" />
+        </span>
+        <span className="text-sm font-semibold text-ink-primary">{streak}d</span>
+      </div>
+
+      {/* XP bar — center */}
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="truncate font-mono text-[9px] uppercase tracking-wider text-ink-tertiary">
+            {rank.title}
+          </span>
+          <span className="shrink-0 font-mono text-[9px] text-ink-secondary">
+            {current}/{needed}
+          </span>
+        </div>
+        <div className="relative h-2 overflow-hidden rounded-full bg-bg-base">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-accent to-accent-glow transition-[width] duration-500"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Rank badge — right */}
+      <div
+        className="relative shrink-0"
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
+      >
+        <RankBadge level={level} small />
+        {hover && (
+          <div className="absolute right-0 top-full z-30 mt-2 w-64 rounded-lg border border-line bg-bg-elevated p-3 text-[11px] shadow-xl">
+            <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-ink-tertiary">
+              Rank tiers
+            </div>
+            <div className="grid gap-1.5">
+              {RANK_TIERS.map((t) => {
+                const active = level >= t.min && level <= t.max;
+                return (
+                  <div
+                    key={t.id}
+                    className={`flex items-center gap-2 rounded px-1.5 py-1 ${
+                      active ? "bg-bg-hover" : ""
+                    }`}
+                  >
+                    <RankBadge level={t.min} small />
+                    <div className="min-w-0">
+                      <div className={`text-xs ${active ? "text-ink-primary" : "text-ink-secondary"}`}>
+                        {t.title}
+                      </div>
+                      <div className="text-[10px] text-ink-tertiary">
+                        Lv {t.min}
+                        {t.max === Infinity ? "+" : `–${t.max}`}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }

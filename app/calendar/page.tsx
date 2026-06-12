@@ -433,27 +433,49 @@ function TimeGrid({
                   />
                 ))}
 
-                {/* Events */}
-                {placed.map(({ event, col, totalCols }) => {
-                  const top = (event.start / 60) * HOUR_PX;
-                  const height = Math.max(((event.end - event.start) / 60) * HOUR_PX, 18);
+                {/* Events + scheduled tasks */}
+                {placed.map(({ item, col, totalCols }) => {
+                  const top = (item.start / 60) * HOUR_PX;
+                  const height = Math.max(((item.end - item.start) / 60) * HOUR_PX, 18);
                   const width = 100 / totalCols;
+                  const style = {
+                    top,
+                    height,
+                    left: `calc(${col * width}% + 2px)`,
+                    width: `calc(${width}% - 4px)`,
+                  };
+                  if (item.type === "event") {
+                    const event = item.event;
+                    return (
+                      <button
+                        key={`e-${event.id}`}
+                        onClick={() => onEventClick(event)}
+                        className={`absolute overflow-hidden rounded-md border px-1.5 py-0.5 text-left text-[10px] leading-tight transition ${EVENT_TONE[event.color]}`}
+                        style={style}
+                      >
+                        <div className="truncate font-medium">{event.title}</div>
+                        {height >= 32 && (
+                          <div className="truncate opacity-80">
+                            {minutesToHHMM(event.start)} – {minutesToHHMM(event.end)}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  }
+                  const task = item.task;
                   return (
                     <button
-                      key={event.id}
-                      onClick={() => onEventClick(event)}
-                      className={`absolute overflow-hidden rounded-md border px-1.5 py-0.5 text-left text-[10px] leading-tight transition ${EVENT_TONE[event.color]}`}
-                      style={{
-                        top,
-                        height,
-                        left: `calc(${col * width}% + 2px)`,
-                        width: `calc(${width}% - 4px)`,
-                      }}
+                      key={`t-${task.id}`}
+                      onClick={() => onTaskClick(task)}
+                      className={`absolute overflow-hidden rounded-md border px-1.5 py-0.5 text-left text-[10px] leading-tight transition ${KIND_TONE[task.kind]} ${
+                        task.status === "Completed" ? "line-through opacity-60" : ""
+                      }`}
+                      style={style}
                     >
-                      <div className="truncate font-medium">{event.title}</div>
+                      <div className="truncate font-medium">{task.title}</div>
                       {height >= 32 && (
                         <div className="truncate opacity-80">
-                          {minutesToHHMM(event.start)} – {minutesToHHMM(event.end)}
+                          {minutesToHHMM(item.start)} – {minutesToHHMM(item.end)}
                         </div>
                       )}
                     </button>

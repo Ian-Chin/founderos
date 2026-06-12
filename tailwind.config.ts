@@ -7,28 +7,28 @@ const config: Config = {
     extend: {
       colors: {
         bg: {
-          base: "#08080A",
-          surface: "#0E0E11",
-          elevated: "#13131A",
-          hover: "#1A1A22",
+          base: "rgb(var(--bg-base) / <alpha-value>)",
+          surface: "rgb(var(--bg-surface) / <alpha-value>)",
+          elevated: "rgb(var(--bg-elevated) / <alpha-value>)",
+          hover: "rgb(var(--bg-hover) / <alpha-value>)",
         },
         line: {
-          subtle: "#1F1F28",
-          DEFAULT: "#26262F",
+          subtle: "rgb(var(--line-subtle) / <alpha-value>)",
+          DEFAULT: "rgb(var(--line) / <alpha-value>)",
         },
         ink: {
-          primary: "#F4F4F5",
-          secondary: "#A1A1AA",
-          tertiary: "#71717A",
-          muted: "#52525B",
+          primary: "rgb(var(--ink-primary) / <alpha-value>)",
+          secondary: "rgb(var(--ink-secondary) / <alpha-value>)",
+          tertiary: "rgb(var(--ink-tertiary) / <alpha-value>)",
+          muted: "rgb(var(--ink-muted) / <alpha-value>)",
         },
         accent: {
-          DEFAULT: "#A78BFA",
-          glow: "#8B5CF6",
+          DEFAULT: "rgb(var(--accent) / <alpha-value>)",
+          glow: "rgb(var(--accent-glow) / <alpha-value>)",
         },
-        success: "#34D399",
-        warn: "#FBBF24",
-        danger: "#F87171",
+        success: "rgb(var(--success) / <alpha-value>)",
+        warn: "rgb(var(--warn) / <alpha-value>)",
+        danger: "rgb(var(--danger) / <alpha-value>)",
       },
       fontFamily: {
         sans: ["var(--font-sans)", "Inter", "system-ui", "sans-serif"],

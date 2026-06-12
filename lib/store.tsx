@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -9,23 +10,24 @@ import {
 } from "react";
 import type { AppState, CalendarEvent, FileNode, Settings, Task } from "@/types";
 import { XP_PER_PRIORITY } from "@/types";
-import { load, save } from "./storage";
+import { deleteFileData, readFileData, writeFileData } from "./storage";
 
 interface StoreCtx {
   state: AppState;
   ready: boolean;
-  addTask: (item: Omit<Task, "id" | "createdAt">) => void;
-  updateTask: (id: string, patch: Partial<Task>) => void;
-  removeTask: (id: string) => void;
-  toggleTask: (id: string) => void;
-  addFile: (item: Omit<FileNode, "id" | "createdAt" | "updatedAt">) => string;
-  updateFile: (id: string, patch: Partial<FileNode>) => void;
-  removeFile: (id: string) => void;
-  addEvent: (item: Omit<CalendarEvent, "id" | "createdAt">) => void;
-  updateEvent: (id: string, patch: Partial<CalendarEvent>) => void;
-  removeEvent: (id: string) => void;
-  updateSettings: (patch: Partial<Settings>) => void;
-  resetXP: () => void;
+  addTask: (item: Omit<Task, "id" | "createdAt">) => Promise<void>;
+  updateTask: (id: string, patch: Partial<Task>) => Promise<void>;
+  removeTask: (id: string) => Promise<void>;
+  toggleTask: (id: string) => Promise<void>;
+  addFile: (item: Omit<FileNode, "id" | "createdAt" | "updatedAt">) => Promise<string | null>;
+  updateFile: (id: string, patch: Partial<FileNode>) => Promise<void>;
+  removeFile: (id: string) => Promise<void>;
+  addEvent: (item: Omit<CalendarEvent, "id" | "createdAt">) => Promise<void>;
+  updateEvent: (id: string, patch: Partial<CalendarEvent>) => Promise<void>;
+  removeEvent: (id: string) => Promise<void>;
+  updateSettings: (patch: Partial<Settings>) => Promise<void>;
+  resetXP: () => Promise<void>;
+  refresh: () => Promise<void>;
 }
 
 const Ctx = createContext<StoreCtx | null>(null);
@@ -39,81 +41,223 @@ const EMPTY: AppState = {
   version: 3,
 };
 
+// Avatar/banner data URLs don't fit in Notion fields — keep them per-device.
+const LOCAL_MEDIA_KEY = "founderos:media";
+function loadLocalMedia(): { avatarUrl?: string; bannerUrl?: string } {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(LOCAL_MEDIA_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+function saveLocalMedia(m: { avatarUrl?: string; bannerUrl?: string }) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(LOCAL_MEDIA_KEY, JSON.stringify(m));
+  } catch {
+    /* quota */
+  }
+}
+
+// Full-state cache so reloads hydrate instantly while Notion is being revalidated.
+const STATE_CACHE_KEY = "founderos:cache:v1";
+function loadStateCache(): AppState | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(STATE_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as AppState) : null;
+  } catch {
+    return null;
+  }
+}
+function saveStateCache(s: AppState) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(STATE_CACHE_KEY, JSON.stringify(s));
+  } catch {
+    /* quota — usually a huge banner data URL; ignore */
+  }
+}
+
+function shallowSerialEqual(a: AppState, b: AppState): boolean {
+  // Quick path: if both are wrapping the same data, JSON serialization will match.
+  // Cheap enough at this scale; bail to false on any exception (e.g., circular).
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+}
+
+async function jget<T>(path: string): Promise<T> {
+  const res = await fetch(path, { cache: "no-store" });
+  if (!res.ok) throw new Error(await res.text());
+  return (await res.json()) as T;
+}
+async function jsend<T>(path: string, method: string, body: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return (await res.json()) as T;
+}
+
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppState | null>(null);
 
-  useEffect(() => {
-    setState(load());
+  const refresh = useCallback(async () => {
+    try {
+      const [user, tasks, events, files] = await Promise.all([
+        jget<Settings & { xp: number }>("/api/db/users"),
+        jget<Task[]>("/api/db/tasks"),
+        jget<CalendarEvent[]>("/api/db/events"),
+        jget<FileNode[]>("/api/db/files"),
+      ]);
+      const media = loadLocalMedia();
+      const settings: Settings = {
+        ...user,
+        avatarUrl: media.avatarUrl ?? user.avatarUrl,
+        bannerUrl: media.bannerUrl ?? user.bannerUrl,
+      };
+      const fileData = readFileData();
+      const hydratedFiles = files.map((f) =>
+        fileData[f.id] ? { ...f, dataUrl: fileData[f.id] } : f
+      );
+      const next: AppState = {
+        settings,
+        tasks,
+        events,
+        files: hydratedFiles,
+        xp: user.xp ?? 0,
+        version: 3,
+      };
+      // Skip the swap when the network result matches what we already showed.
+      // Prevents needless re-renders and keeps interactive UI (modals, cropper) stable.
+      setState((prev) => (prev && shallowSerialEqual(prev, next) ? prev : next));
+    } catch (e) {
+      console.error("FounderOS: failed to load from Notion", e);
+      setState((prev) => prev ?? EMPTY);
+    }
   }, []);
 
+  // Hydrate from cache immediately so the UI paints with real data without waiting on Notion.
+  // Then revalidate from the network in the background and only swap state in if it changed.
   useEffect(() => {
-    if (state) save(state);
+    const cached = loadStateCache();
+    if (cached && cached.version === 3) {
+      const media = loadLocalMedia();
+      const fileData = readFileData();
+      setState({
+        ...cached,
+        settings: {
+          ...cached.settings,
+          avatarUrl: media.avatarUrl ?? cached.settings.avatarUrl,
+          bannerUrl: media.bannerUrl ?? cached.settings.bannerUrl,
+        },
+        files: cached.files.map((f) =>
+          fileData[f.id] ? { ...f, dataUrl: fileData[f.id] } : f
+        ),
+      });
+    }
+    refresh();
+  }, [refresh]);
+
+  // Mirror every state change into localStorage so the next reload is instant.
+  useEffect(() => {
+    if (state) saveStateCache(state);
   }, [state]);
 
-  const addTask: StoreCtx["addTask"] = (item) =>
-    setState((s) =>
-      s
-        ? {
-            ...s,
-            tasks: [
-              { ...item, id: crypto.randomUUID(), createdAt: Date.now() },
-              ...s.tasks,
-            ],
-          }
-        : s
-    );
+  // ----- Tasks -----
 
-  const updateTask: StoreCtx["updateTask"] = (id, patch) =>
-    setState((s) =>
-      s
-        ? {
-            ...s,
-            tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)),
-          }
-        : s
-    );
-
-  const removeTask: StoreCtx["removeTask"] = (id) =>
-    setState((s) =>
-      s ? { ...s, tasks: s.tasks.filter((t) => t.id !== id) } : s
-    );
-
-  const toggleTask: StoreCtx["toggleTask"] = (id) =>
-    setState((s) => {
-      if (!s) return s;
-      const t = s.tasks.find((x) => x.id === id);
-      if (!t) return s;
-      const becomingComplete = t.status !== "Completed";
-      const xpDelta = becomingComplete
-        ? XP_PER_PRIORITY[t.priority]
-        : -XP_PER_PRIORITY[t.priority];
-      return {
-        ...s,
-        xp: Math.max(0, s.xp + xpDelta),
-        tasks: s.tasks.map((x) =>
-          x.id === id
-            ? {
-                ...x,
-                status: becomingComplete ? "Completed" : "Pending",
-                completedAt: becomingComplete ? Date.now() : undefined,
-              }
-            : x
-        ),
-      };
-    });
-
-  const addFile: StoreCtx["addFile"] = (item) => {
-    const id = crypto.randomUUID();
-    const now = Date.now();
-    setState((s) =>
-      s
-        ? { ...s, files: [...s.files, { ...item, id, createdAt: now, updatedAt: now }] }
-        : s
-    );
-    return id;
+  const addTask: StoreCtx["addTask"] = async (item) => {
+    const created = await jsend<Task>("/api/db/tasks", "POST", item);
+    setState((s) => (s ? { ...s, tasks: [created, ...s.tasks] } : s));
   };
 
-  const updateFile: StoreCtx["updateFile"] = (id, patch) =>
+  const updateTask: StoreCtx["updateTask"] = async (id, patch) => {
+    setState((s) =>
+      s ? { ...s, tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) } : s
+    );
+    await jsend("/api/db/tasks", "PATCH", { id, patch });
+  };
+
+  const removeTask: StoreCtx["removeTask"] = async (id) => {
+    setState((s) => (s ? { ...s, tasks: s.tasks.filter((t) => t.id !== id) } : s));
+    await jsend("/api/db/tasks", "DELETE", { id });
+  };
+
+  const toggleTask: StoreCtx["toggleTask"] = async (id) => {
+    const cur = state?.tasks.find((t) => t.id === id);
+    if (!cur) return;
+    const becomingComplete = cur.status !== "Completed";
+    const delta = becomingComplete
+      ? XP_PER_PRIORITY[cur.priority]
+      : -XP_PER_PRIORITY[cur.priority];
+    const completedAt = becomingComplete ? Date.now() : undefined;
+
+    setState((s) =>
+      s
+        ? {
+            ...s,
+            xp: Math.max(0, s.xp + delta),
+            tasks: s.tasks.map((t) =>
+              t.id === id
+                ? { ...t, status: becomingComplete ? "Completed" : "Pending", completedAt }
+                : t
+            ),
+          }
+        : s
+    );
+    await Promise.all([
+      jsend("/api/db/tasks", "PATCH", {
+        id,
+        patch: { status: becomingComplete ? "Completed" : "Pending", completedAt: completedAt ?? null },
+      }),
+      jsend("/api/db/users", "PATCH", { xp: Math.max(0, (state?.xp ?? 0) + delta) }),
+    ]);
+  };
+
+  // ----- Events -----
+
+  const addEvent: StoreCtx["addEvent"] = async (item) => {
+    const created = await jsend<CalendarEvent>("/api/db/events", "POST", item);
+    setState((s) => (s ? { ...s, events: [...s.events, created] } : s));
+  };
+
+  const updateEvent: StoreCtx["updateEvent"] = async (id, patch) => {
+    setState((s) =>
+      s ? { ...s, events: s.events.map((e) => (e.id === id ? { ...e, ...patch } : e)) } : s
+    );
+    await jsend("/api/db/events", "PATCH", { id, patch });
+  };
+
+  const removeEvent: StoreCtx["removeEvent"] = async (id) => {
+    setState((s) => (s ? { ...s, events: s.events.filter((e) => e.id !== id) } : s));
+    await jsend("/api/db/events", "DELETE", { id });
+  };
+
+  // ----- Files -----
+
+  const addFile: StoreCtx["addFile"] = async (item) => {
+    try {
+      // Send metadata to Notion; dataUrl (binary) is side-channeled locally.
+      const { dataUrl, ...meta } = item;
+      const created = await jsend<FileNode>("/api/db/files", "POST", meta);
+      if (dataUrl) writeFileData(created.id, dataUrl);
+      const full = dataUrl ? { ...created, dataUrl } : created;
+      setState((s) => (s ? { ...s, files: [...s.files, full] } : s));
+      return created.id;
+    } catch {
+      return null;
+    }
+  };
+
+  const updateFile: StoreCtx["updateFile"] = async (id, patch) => {
     setState((s) =>
       s
         ? {
@@ -124,60 +268,66 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           }
         : s
     );
+    await jsend("/api/db/files", "PATCH", { id, patch });
+  };
 
-  // Removing a folder removes everything inside it too.
-  const removeFile: StoreCtx["removeFile"] = (id) =>
-    setState((s) => {
-      if (!s) return s;
-      const doomed = new Set<string>([id]);
+  // Removing a folder removes everything inside it too. Children are archived in Notion.
+  const removeFile: StoreCtx["removeFile"] = async (id) => {
+    const doomed = new Set<string>([id]);
+    if (state) {
       let grew = true;
       while (grew) {
         grew = false;
-        for (const f of s.files) {
+        for (const f of state.files) {
           if (f.parentId && doomed.has(f.parentId) && !doomed.has(f.id)) {
             doomed.add(f.id);
             grew = true;
           }
         }
       }
-      return { ...s, files: s.files.filter((f) => !doomed.has(f.id)) };
-    });
-
-  const addEvent: StoreCtx["addEvent"] = (item) =>
-    setState((s) =>
-      s
-        ? {
-            ...s,
-            events: [
-              ...s.events,
-              { ...item, id: crypto.randomUUID(), createdAt: Date.now() },
-            ],
-          }
-        : s
+    }
+    setState((s) => (s ? { ...s, files: s.files.filter((f) => !doomed.has(f.id)) } : s));
+    for (const d of doomed) deleteFileData(d);
+    await Promise.all(
+      [...doomed].map((d) => jsend("/api/db/files", "DELETE", { id: d }))
     );
+  };
 
-  const updateEvent: StoreCtx["updateEvent"] = (id, patch) =>
-    setState((s) =>
-      s
-        ? {
-            ...s,
-            events: s.events.map((e) => (e.id === id ? { ...e, ...patch } : e)),
-          }
-        : s
-    );
+  // ----- Settings -----
 
-  const removeEvent: StoreCtx["removeEvent"] = (id) =>
-    setState((s) =>
-      s ? { ...s, events: s.events.filter((e) => e.id !== id) } : s
-    );
+  const updateSettings: StoreCtx["updateSettings"] = async (patch) => {
+    setState((s) => (s ? { ...s, settings: { ...s.settings, ...patch } } : s));
 
-  const updateSettings: StoreCtx["updateSettings"] = (patch) =>
-    setState((s) =>
-      s ? { ...s, settings: { ...s.settings, ...patch } } : s
-    );
+    // Avatar/banner data URLs — store locally only.
+    const media = loadLocalMedia();
+    if (patch.avatarUrl !== undefined) {
+      if (patch.avatarUrl?.startsWith("data:")) media.avatarUrl = patch.avatarUrl;
+      else delete media.avatarUrl;
+    }
+    if (patch.bannerUrl !== undefined) {
+      if (patch.bannerUrl?.startsWith("data:")) media.bannerUrl = patch.bannerUrl;
+      else delete media.bannerUrl;
+    }
+    saveLocalMedia(media);
 
-  const resetXP: StoreCtx["resetXP"] = () =>
+    // Only sync non-binary fields to Notion.
+    const remote: Partial<Settings> = {};
+    if (patch.name !== undefined) remote.name = patch.name;
+    if (patch.email !== undefined) remote.email = patch.email;
+    if (patch.startOfWeek !== undefined) remote.startOfWeek = patch.startOfWeek;
+    if (patch.avatarUrl !== undefined && !patch.avatarUrl?.startsWith("data:"))
+      remote.avatarUrl = patch.avatarUrl;
+    if (patch.bannerUrl !== undefined && !patch.bannerUrl?.startsWith("data:"))
+      remote.bannerUrl = patch.bannerUrl;
+    if (Object.keys(remote).length > 0) {
+      await jsend("/api/db/users", "PATCH", remote);
+    }
+  };
+
+  const resetXP: StoreCtx["resetXP"] = async () => {
     setState((s) => (s ? { ...s, xp: 0 } : s));
+    await jsend("/api/db/users", "PATCH", { xp: 0 });
+  };
 
   const value = useMemo<StoreCtx>(
     () => ({
@@ -195,8 +345,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       removeEvent,
       updateSettings,
       resetXP,
+      refresh,
     }),
-    [state]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state, refresh]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
